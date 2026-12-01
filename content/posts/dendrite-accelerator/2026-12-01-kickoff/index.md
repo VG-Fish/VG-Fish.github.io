@@ -49,6 +49,11 @@ endmodule
 | MAC array    |    — |   — |    — |          — |
 | Dendrite unit|    — |   — |    — |          — |
 
+## Timestamps
+
+Last bitstream built at {{time='12/1/26 12:41AM'}}; each reader sees that in
+their own timezone (hover to see yours).
+
 ## Checklists
 
 - [x] Pick a target board

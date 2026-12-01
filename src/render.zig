@@ -5,6 +5,7 @@ const mem = std.mem;
 const Writer = std.Io.Writer;
 const md = @import("markdown.zig");
 const site = @import("site.zig");
+const localtime = @import("localtime.zig");
 const Site = site.Site;
 const Post = site.Post;
 const Series = site.Series;
@@ -12,7 +13,7 @@ const Asset = site.Asset;
 
 const base_template = @embedFile("templates/base.html");
 
-pub const Head = struct { math: bool = false, code: bool = false };
+pub const Head = struct { math: bool = false, code: bool = false, time: bool = false };
 
 const katex = "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11";
 const hljs = "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0";
@@ -77,6 +78,7 @@ pub fn page(w: *Writer, s: *Site, title: ?[]const u8, description: []const u8, h
         } else if (mem.eql(u8, key, "head")) {
             if (head.math) try w.writeAll(math_head);
             if (head.code) try w.writeAll(code_head);
+            if (head.time) try w.writeAll(localtime.script);
         } else if (mem.eql(u8, key, "nav")) {
             try w.writeAll("<a href=\"/\">Posts</a>");
             for (s.pages.items) |p| {
@@ -151,7 +153,7 @@ pub fn postBody(w: *Writer, s: *Site, p: *Post) !void {
 
 /// Writes the series page body. Returns which scripts the page needs.
 pub fn seriesBody(w: *Writer, s: *Site, sr: *Series) !Head {
-    var head: Head = .{ .math = sr.intro_doc.has_math, .code = sr.intro_doc.has_code };
+    var head: Head = .{ .math = sr.intro_doc.has_math, .code = sr.intro_doc.has_code, .time = sr.intro_doc.has_time };
 
     try w.writeAll("<article class=\"series\">\n<p class=\"kicker\">Series · ");
     try w.print("{d} {s}", .{ sr.entries.len, if (sr.entries.len == 1) "entry" else "entries" });
@@ -193,9 +195,11 @@ pub fn seriesBody(w: *Writer, s: *Site, sr: *Series) !Head {
             const doc = try md.render(s.a, p.body, .{
                 .url_prefix = p.url,
                 .id_prefix = try std.fmt.allocPrint(s.a, "{s}-", .{p.slug}),
+                .zones = &s.zones,
             });
             head.math = head.math or doc.has_math;
             head.code = head.code or doc.has_code;
+            head.time = head.time or doc.has_time;
             try w.print("<section class=\"entry\" id=\"{s}\">\n<h2><a href=\"{s}\">", .{ p.slug, p.url });
             try esc(w, p.title);
             try w.writeAll("</a></h2>\n");

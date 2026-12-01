@@ -71,6 +71,15 @@ The repo is public, so drafts can't be seen on the site but can be read on GitHu
   `vhdl`, `tcl`, `python`, `c`, …) are highlighted.
 - **Tables** (GFM, with `:---:` alignment), task lists (`- [x]`),
   `~~strike~~`, bare URLs, and raw HTML (e.g. `<video controls src="run.mp4">`).
+- **Times in the reader's timezone:** `{{time='12/1/26 12:41AM'}}` is read in
+  your `timezone:` from `site.conf` (America/Indiana/Indianapolis) and shown
+  to each visitor in their own local time (e.g. "Nov 30, 2026, 9:41 PM PST" in
+  California). Hovering shows your original time. Accepted forms include
+  `12/1/2026 00:41`, `2026-12-01 12:41 pm`, and seconds (`12:41:05AM`). Add a
+  zone after the time to override: `PST`, `UTC`, `+05:30`, or `Europe/Berlin`.
+  A date with no time (`{{time='12/1/26'}}`) is shown as written. RSS readers
+  and no-JavaScript browsers see your time with its zone ("12:41 AM EST").
+  An unreadable time or unknown zone stops `publish` with an error.
 - An RSS feed is generated at `/feed.xml`.
 
 ## How it works

@@ -19,6 +19,7 @@ const md = @import("markdown.zig");
 const fm = @import("frontmatter.zig");
 const render = @import("render.zig");
 const feed = @import("feed.zig");
+const localtime = @import("localtime.zig");
 
 pub const Config = struct {
     title: []const u8 = "My Blog",
@@ -26,6 +27,8 @@ pub const Config = struct {
     base_url: []const u8 = "",
     description: []const u8 = "",
     repo: []const u8 = "",
+    /// IANA zone your {{time='…'}} tags are written in.
+    timezone: []const u8 = "",
 };
 
 pub fn loadConfig(a: Allocator, io: Io) !Config {
@@ -40,6 +43,7 @@ pub fn loadConfig(a: Allocator, io: Io) !Config {
         .base_url = mem.trimEnd(u8, meta.get("base_url") orelse "", "/"),
         .description = meta.get("description") orelse "",
         .repo = meta.get("repo") orelse "",
+        .timezone = meta.get("timezone") orelse "",
     };
 }
 
@@ -126,6 +130,7 @@ pub const Site = struct {
     year: []const u8,
     content: Dir,
     out: Dir,
+    zones: localtime.Zones,
     pages: std.ArrayList(*Post) = .empty,
     posts: std.ArrayList(*Post) = .empty,
     series: std.ArrayList(*Series) = .empty,
@@ -351,7 +356,8 @@ pub const Site = struct {
         for (s.pages.items) |p| try s.renderPost(p);
         for (s.posts.items) |p| try s.renderPost(p);
         for (s.series.items) |sr| {
-            sr.intro_doc = try md.render(s.a, sr.intro, .{});
+            sr.intro_doc = try md.render(s.a, sr.intro, .{ .zones = &s.zones });
+            for (sr.intro_doc.errors) |e| try s.problem(true, "content/{s}: {s}", .{ sr.src_path, e });
             const split = try s.resolve(sr.src_path, sr.dir, sr.intro_doc.refs, sr.assets);
             sr.gallery = split.gallery;
             sr.attachments = split.attachments;
@@ -366,7 +372,8 @@ pub const Site = struct {
     fn renderPost(s: *Site, p: *Post) !void {
         // Top-level pages live at /<slug>/ but their files sit in content/,
         // so their relative links are rooted at the site root.
-        p.doc = try md.render(s.a, p.body, .{ .url_prefix = if (p.dir.len == 0) "/" else "" });
+        p.doc = try md.render(s.a, p.body, .{ .url_prefix = if (p.dir.len == 0) "/" else "", .zones = &s.zones });
+        for (p.doc.errors) |e| try s.problem(true, "content/{s}: {s}", .{ p.src_path, e });
         const split = try s.resolve(p.src_path, p.dir, p.doc.refs, p.assets);
         p.gallery = split.gallery;
         p.attachments = split.attachments;
@@ -441,7 +448,7 @@ pub const Site = struct {
     fn writePost(s: *Site, p: *Post) !void {
         var buf: Io.Writer.Allocating = .init(s.a);
         try render.postBody(&buf.writer, s, p);
-        try s.writePage(p.out_path, p.title, p.summary, .{ .math = p.doc.has_math, .code = p.doc.has_code }, buf.written());
+        try s.writePage(p.out_path, p.title, p.summary, .{ .math = p.doc.has_math, .code = p.doc.has_code, .time = p.doc.has_time }, buf.written());
         for (p.assets) |as| try s.copy(as.rel);
     }
 
@@ -490,6 +497,7 @@ pub fn build(a: Allocator, io: Io, opts: Options) !Report {
         .year = currentYear(a, io),
         .content = content,
         .out = out,
+        .zones = .{ .a = a, .io = io, .default = cfg.timezone },
     };
     try s.scan();
     try s.renderAll();

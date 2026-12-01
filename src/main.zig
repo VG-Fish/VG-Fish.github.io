@@ -309,6 +309,7 @@ test {
     _ = @import("markdown.zig");
     _ = @import("site.zig");
     _ = @import("render.zig");
+    _ = @import("localtime.zig");
 }
 
 test "defaultMessage" {

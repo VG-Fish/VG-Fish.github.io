@@ -48,7 +48,7 @@ pub fn write(w: *Writer, s: *site.Site) !void {
             try render.rfc822(w, p.updated);
             try w.writeAll("</pubDate>\n");
         }
-        const doc = try md.render(s.a, p.body, .{ .url_prefix = abs });
+        const doc = try md.render(s.a, p.body, .{ .url_prefix = abs, .zones = &s.zones });
         try tag(w, "description", doc.html);
         try w.writeAll("</item>\n");
     }

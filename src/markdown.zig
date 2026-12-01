@@ -14,6 +14,7 @@ const std = @import("std");
 const mem = std.mem;
 const Allocator = mem.Allocator;
 const Writer = std.Io.Writer;
+const localtime = @import("localtime.zig");
 
 pub const Error = Writer.Error || Allocator.Error;
 
@@ -23,6 +24,8 @@ pub const Options = struct {
     url_prefix: []const u8 = "",
     /// Prepended to heading ids so several posts can share one page.
     id_prefix: []const u8 = "",
+    /// Timezones for {{time='…'}} tags.
+    zones: ?*localtime.Zones = null,
 };
 
 pub const Heading = struct {
@@ -39,6 +42,10 @@ pub const Result = struct {
     has_math: bool,
     /// True when a fenced block names a language worth highlighting.
     has_code: bool,
+    /// True when a {{time='…'}} tag needs the local-time script.
+    has_time: bool,
+    /// Problems found while rendering (e.g. unreadable times).
+    errors: []const []const u8,
     /// Relative link/image targets, percent-decoded, without query/fragment.
     refs: []const []const u8,
     headings: []const Heading,
@@ -53,6 +60,8 @@ pub fn render(a: Allocator, src: []const u8, opts: Options) Error!Result {
         .html = out.written(),
         .has_math = r.has_math,
         .has_code = r.has_code,
+        .has_time = r.has_time,
+        .errors = r.errors.items,
         .refs = r.refs.items,
         .headings = r.headings.items,
     };
@@ -63,6 +72,8 @@ const Renderer = struct {
     opts: Options,
     has_math: bool = false,
     has_code: bool = false,
+    has_time: bool = false,
+    errors: std.ArrayList([]const u8) = .empty,
     refs: std.ArrayList([]const u8) = .empty,
     headings: std.ArrayList(Heading) = .empty,
     used_ids: std.StringHashMapUnmanaged(void) = .empty,
@@ -522,6 +533,17 @@ const Renderer = struct {
                         i += n;
                     }
                 },
+                '{' => {
+                    if (mem.startsWith(u8, text[i..], "{{time=")) {
+                        if (mem.findPos(u8, text, i, "}}")) |close| {
+                            try r.timeTag(w, text[i + "{{time=".len .. close], text[i .. close + 2]);
+                            i = close + 2;
+                            continue;
+                        }
+                    }
+                    try w.writeByte('{');
+                    i += 1;
+                },
                 '&' => {
                     if (entityEnd(text, i)) |end| {
                         try w.writeAll(text[i..end]);
@@ -597,6 +619,27 @@ const Renderer = struct {
             return cl + 1;
         }
         return null;
+    }
+
+    /// {{time='12/1/26 12:41AM'}} → <time> shown in the reader's timezone.
+    fn timeTag(r: *Renderer, w: *Writer, arg: []const u8, raw: []const u8) Error!void {
+        var v = mem.trim(u8, arg, " \t");
+        if (v.len >= 2 and (v[0] == '\'' or v[0] == '"') and v[v.len - 1] == v[0]) v = v[1 .. v.len - 1];
+        var tmp: Writer.Allocating = .init(r.a);
+        if (localtime.writeTimeTag(&tmp.writer, r.opts.zones, v)) {
+            const html = tmp.written();
+            if (mem.find(u8, html, "localtime") != null) r.has_time = true;
+            return w.writeAll(html);
+        } else |err| {
+            const why: []const u8 = switch (err) {
+                error.InvalidTime => "can't read this time; write it like 12/1/26 12:41AM or 2026-12-01 00:41",
+                error.UnknownZone => "unknown timezone; use a name like America/New_York, an abbreviation like PST, or an offset like +05:30",
+                error.NoTimezone => "no timezone known; set `timezone:` in site.conf or write one after the time",
+                error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+            };
+            try r.errors.append(r.a, try std.fmt.allocPrint(r.a, "{s}: {s}", .{ raw, why }));
+            try escape(w, raw);
+        }
     }
 
     /// Writes a URL attribute value: applies the prefix to relative URLs,
@@ -1365,6 +1408,19 @@ test "refs are deduplicated" {
     defer arena.deinit();
     const res = try render(arena.allocator(), "![x](a.png)\n\n[again](./a.png)", .{});
     try testing.expectEqual(@as(usize, 1), res.refs.len);
+}
+
+test "time tags" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var zs: localtime.Zones = .{ .a = arena.allocator(), .io = null, .default = "EST5EDT,M3.2.0,M11.1.0" };
+    const res = try render(arena.allocator(), "Posted {{time='12/1/26 12:41AM'}}, fixed {{time=\"12/2/26 9:15 PM PST\"}}. Bad: {{time='soon'}} and `{{time='12/1/26 1:00'}}`", .{ .zones = &zs });
+    try testing.expectEqualStrings(
+        "<p>Posted <time class=\"localtime\" datetime=\"2026-12-01T05:41:00Z\">Dec 1, 2026, 12:41 AM EST</time>, fixed <time class=\"localtime\" datetime=\"2026-12-03T05:15:00Z\">Dec 2, 2026, 9:15 PM PST</time>. Bad: {{time='soon'}} and <code>{{time='12/1/26 1:00'}}</code></p>\n",
+        res.html,
+    );
+    try testing.expect(res.has_time);
+    try testing.expectEqual(@as(usize, 1), res.errors.len);
 }
 
 test "inline html passes through" {
