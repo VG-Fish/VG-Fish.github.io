@@ -1,0 +1,7 @@
+#!/bin/sh
+# Wrapper: (re)builds the Zig site tool if needed, then runs it.
+#   ./blog serve | build | publish ["message"] | new ... | help
+set -e
+cd "$(dirname "$0")"
+zig build -Doptimize=ReleaseSafe
+exec ./zig-out/bin/blog "$@"
