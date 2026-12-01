@@ -11,7 +11,7 @@ draft: true
 
 ## Images
 
-Drop images into this folder (`content/posts/dendrite-accelerator/2026-12-01-kickoff/`).
+Drop images into this folder (`content/posts/dgu/2026-12-01-kickoff/`).
 Reference one inline with a caption:
 
 ```markdown

@@ -18,11 +18,11 @@ page and in the terminal. `publish` refuses to go live if there are any.
 
 ## Writing
 
-### Add an entry to the accelerator log (series)
+### Add an entry to the DGU log (series)
 
 ```sh
-./blog new entry dendrite-accelerator "first RTL in sim"
-# → content/posts/dendrite-accelerator/2026-12-01-first-rtl-in-sim/index.md
+./blog new entry dgu "first RTL in sim"
+# → content/posts/dgu/2026-12-01-first-rtl-in-sim/index.md
 ```
 
 Write markdown in `index.md` and drop images and files into the same folder:
